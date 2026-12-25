@@ -535,8 +535,8 @@
     navigator.serviceWorker.register('./sw.js').catch(() => {});
   }
 
-  const STORAGE_KEY = 'mj_meal_session_v1';
-  const FREQ_KEY = 'mj_meal_frequent_v1';
+  const STORAGE_KEY = 'mj_meal_session_v2';
+  const FREQ_KEY = 'mj_meal_frequent_v2';
   const HIST_KEY = 'mj_meal_history_v1';
   const WINDS = ['東', '南', '西', '北'];
 
@@ -568,34 +568,29 @@
     '500': { label: '五百頂', cap: 500 },
   };
 
-  // --- Default Session State ---
+  // --- Default Session State (No default players — user enters everyone) ---
   function defaultState() {
     return {
       createdAt: new Date().toISOString(),
       stakeName: '五一',
       minFan: 3,
       fanTable: buildLalaTable(256),
-      players: [
-        { id: 'p1', name: '玩家A' },
-        { id: 'p2', name: '玩家B' },
-        { id: 'p3', name: '玩家C' },
-        { id: 'p4', name: '玩家D' },
-      ],
-      seats: ['p1', 'p2', 'p3', 'p4'],
+      players: [],
+      seats: [null, null, null, null],
       hands: [],
       meals: [],
     };
   }
 
   let state = loadState();
-  let frequentNames = loadJson(FREQ_KEY, ['阿明', '阿強', '阿華', '阿欣', '家豪', '佩儀']);
+  let frequentNames = loadJson(FREQ_KEY, []);
   let historyList = loadJson(HIST_KEY, []);
 
   // Transient UI selections
   const ui = {
     handType: 'discard', // discard | zimo | bao | false
-    winnerId: state.seats[0],
-    loserId: state.seats[1],
+    winnerId: state.seats[0] || null,
+    loserId: state.seats[1] || null,
     fan: 3,
     falseMode: 'halfCap', // halfCap | fullCap | custom
     mealSharers: new Set(state.players.map(p => p.id)),
@@ -609,7 +604,7 @@
   }
   function loadState() {
     const s = loadJson(STORAGE_KEY, null);
-    if (!s || !Array.isArray(s.players) || s.players.length < 4) return defaultState();
+    if (!s || !Array.isArray(s.players) || !Array.isArray(s.seats) || s.seats.length !== 4) return defaultState();
     return s;
   }
   function saveState() {
@@ -706,15 +701,30 @@
     document.getElementById('roundCountLbl').textContent = `已記 ${state.hands.length} 鋪`;
     document.getElementById('btnUndoHand').disabled = state.hands.length === 0;
 
+    const seatedIds = state.seats.filter(Boolean);
+    const seatsReady = seatedIds.length === 4;
+
     // Ensure ui.winnerId & loserId are seated
-    if (!state.seats.includes(ui.winnerId)) ui.winnerId = state.seats[0];
-    if (!state.seats.includes(ui.loserId) || ui.loserId === ui.winnerId) {
-      ui.loserId = state.seats.find(id => id !== ui.winnerId) || state.seats[1];
+    if (!seatedIds.includes(ui.winnerId)) ui.winnerId = seatedIds[0] || null;
+    if (!seatedIds.includes(ui.loserId) || ui.loserId === ui.winnerId) {
+      ui.loserId = seatedIds.find(id => id !== ui.winnerId) || null;
     }
 
     // 4 Seats
     const grid = document.getElementById('seatsGrid');
     grid.innerHTML = state.seats.map((pid, idx) => {
+      if (!pid) {
+        return `
+          <div class="seat-card" style="border-style:dashed;">
+            <div class="seat-top">
+              <span class="seat-wind">${WINDS[idx]}</span>
+              <button class="btn btn-xs btn-green swap-btn" data-seat="${idx}">➕ 坐低</button>
+            </div>
+            <div class="seat-name" style="color:var(--muted);font-size:13px;">空位（點擊加入）</div>
+            <div class="seat-bal zero">-</div>
+          </div>
+        `;
+      }
       const bal = mj[pid] || 0;
       return `
         <div class="seat-card">
@@ -749,25 +759,34 @@
 
     // Winner buttons
     const pw = document.getElementById('pickWinner');
-    pw.innerHTML = state.seats.map(pid => `
-      <button class="pick-btn ${pid === ui.winnerId ? (isFalse ? 'active-lose' : 'active') : ''}" data-pid="${pid}">${esc(playerName(pid))}</button>
-    `).join('');
-    pw.querySelectorAll('.pick-btn').forEach(b => b.addEventListener('click', () => {
-      ui.winnerId = b.dataset.pid;
-      if (ui.loserId === ui.winnerId) ui.loserId = state.seats.find(id => id !== ui.winnerId);
-      renderTable();
-    }));
+    if (!seatedIds.length) {
+      pw.innerHTML = '<div class="hint" style="grid-column:1/-1;">請先喺上面 4 個位加入玩家</div>';
+    } else {
+      pw.innerHTML = seatedIds.map(pid => `
+        <button class="pick-btn ${pid === ui.winnerId ? (isFalse ? 'active-lose' : 'active') : ''}" data-pid="${pid}">${esc(playerName(pid))}</button>
+      `).join('');
+      pw.querySelectorAll('.pick-btn').forEach(b => b.addEventListener('click', () => {
+        ui.winnerId = b.dataset.pid;
+        if (ui.loserId === ui.winnerId) ui.loserId = seatedIds.find(id => id !== ui.winnerId) || null;
+        renderTable();
+      }));
+    }
 
     // Loser buttons
     if (needLoser) {
       const pl = document.getElementById('pickLoser');
-      pl.innerHTML = state.seats.filter(id => id !== ui.winnerId).map(pid => `
-        <button class="pick-btn ${pid === ui.loserId ? 'active-lose' : ''}" data-pid="${pid}">${esc(playerName(pid))}</button>
-      `).join('');
-      pl.querySelectorAll('.pick-btn').forEach(b => b.addEventListener('click', () => {
-        ui.loserId = b.dataset.pid;
-        renderTable();
-      }));
+      const losers = seatedIds.filter(id => id !== ui.winnerId);
+      if (!losers.length) {
+        pl.innerHTML = '<div class="hint" style="grid-column:1/-1;">未有其他枱面玩家</div>';
+      } else {
+        pl.innerHTML = losers.map(pid => `
+          <button class="pick-btn ${pid === ui.loserId ? 'active-lose' : ''}" data-pid="${pid}">${esc(playerName(pid))}</button>
+        `).join('');
+        pl.querySelectorAll('.pick-btn').forEach(b => b.addEventListener('click', () => {
+          ui.loserId = b.dataset.pid;
+          renderTable();
+        }));
+      }
     }
 
     // Fan buttons
@@ -797,13 +816,22 @@
       document.getElementById('falseCustomWrap').style.display = ui.falseMode === 'custom' ? 'block' : 'none';
     }
 
+    document.getElementById('btnRecordHand').disabled = !seatsReady;
     updateHandPreview();
     renderHandLogs();
   }
 
   function computeCurrentHandDeltas() {
+    const seatedIds = state.seats.filter(Boolean);
+    if (seatedIds.length < 4 || !ui.winnerId) {
+      return {
+        deltas: {},
+        summary: '',
+        preview: `請先喺上面坐齊 4 位玩家（目前 ${seatedIds.length}/4 位）`,
+      };
+    }
     const deltas = {};
-    const others = state.seats.filter(id => id !== ui.winnerId);
+    const others = seatedIds.filter(id => id !== ui.winnerId);
     const wName = playerName(ui.winnerId);
 
     if (ui.handType === 'discard') {
@@ -889,11 +917,13 @@
   function openSwapModal(seatIdx) {
     ui.swapSeatIdx = seatIdx;
     const curPid = state.seats[seatIdx];
-    document.getElementById('swapModalTitle').textContent = `更換【${WINDS[seatIdx]}位】(${playerName(curPid)})`;
+    document.getElementById('swapModalTitle').textContent = curPid
+      ? `更換【${WINDS[seatIdx]}位】(${playerName(curPid)})`
+      : `加入【${WINDS[seatIdx]}位】玩家`;
     const box = document.getElementById('swapCandidateList');
     const available = state.players.filter(p => !state.seats.includes(p.id));
     if (!available.length) {
-      box.innerHTML = '<div class="hint">大名單全部人已經落場，可以直接喺下面打新朋友名頂上。</div>';
+      box.innerHTML = '<div class="hint">直接喺下面打朋友名即可坐低！</div>';
     } else {
       box.innerHTML = available.map(p => `<button class="chip active" data-pid="${p.id}">🔄 ${esc(p.name)}</button>`).join('');
       box.querySelectorAll('.chip').forEach(c => c.addEventListener('click', () => {
@@ -901,7 +931,7 @@
         saveState();
         document.getElementById('swapModal').classList.remove('show');
         renderAll();
-        toast(`已換上 ${playerName(c.dataset.pid)}`);
+        toast(`已坐低 ${playerName(c.dataset.pid)}`);
       }));
     }
     document.getElementById('swapNewName').value = '';
@@ -912,8 +942,12 @@
   function renderMeals() {
     const payerSel = document.getElementById('mealPayer');
     const prevPayer = payerSel.value;
-    payerSel.innerHTML = state.players.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('');
-    if (state.players.some(p => p.id === prevPayer)) payerSel.value = prevPayer;
+    if (!state.players.length) {
+      payerSel.innerHTML = '<option value="">（請先加入朋友）</option>';
+    } else {
+      payerSel.innerHTML = state.players.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('');
+      if (state.players.some(p => p.id === prevPayer)) payerSel.value = prevPayer;
+    }
 
     // Clean stale sharers
     for (const id of Array.from(ui.mealSharers)) {
@@ -921,14 +955,18 @@
     }
 
     const sharerWrap = document.getElementById('mealSharers');
-    sharerWrap.innerHTML = state.players.map(p => `
-      <button class="chip ${ui.mealSharers.has(p.id) ? 'active' : ''}" data-pid="${p.id}">${esc(p.name)}</button>
-    `).join('');
-    sharerWrap.querySelectorAll('.chip').forEach(c => c.addEventListener('click', () => {
-      const id = c.dataset.pid;
-      if (ui.mealSharers.has(id)) ui.mealSharers.delete(id); else ui.mealSharers.add(id);
-      renderMeals();
-    }));
+    if (!state.players.length) {
+      sharerWrap.innerHTML = '<div class="hint">未有朋友名單，請先喺「麻雀枱面」或「設定/名單」加入朋友</div>';
+    } else {
+      sharerWrap.innerHTML = state.players.map(p => `
+        <button class="chip ${ui.mealSharers.has(p.id) ? 'active' : ''}" data-pid="${p.id}">${esc(p.name)}</button>
+      `).join('');
+      sharerWrap.querySelectorAll('.chip').forEach(c => c.addEventListener('click', () => {
+        const id = c.dataset.pid;
+        if (ui.mealSharers.has(id)) ui.mealSharers.delete(id); else ui.mealSharers.add(id);
+        renderMeals();
+      }));
+    }
 
     const isCustom = document.getElementById('chkMealCustomSplit').checked;
     const customWrap = document.getElementById('mealCustomInputs');
@@ -979,7 +1017,7 @@
     const amt = Number(document.getElementById('mealAmount').value) || 0;
     const cnt = ui.mealSharers.size;
     const box = document.getElementById('mealPreview');
-    if (amt <= 0 || cnt === 0) {
+    if (amt <= 0 || cnt === 0 || !state.players.length) {
       box.textContent = '輸入金額並揀選分攤朋友';
       return;
     }
@@ -994,20 +1032,24 @@
     document.querySelectorAll('#settleModeBar .seg-btn').forEach(b => b.classList.toggle('active', b.dataset.smode === ui.settleMode));
 
     const tb = document.getElementById('settleTableBody');
-    tb.innerHTML = state.players.map(p => {
-      const mVal = mj[p.id] || 0;
-      const fVal = meal[p.id] || 0;
-      const tVal = total[p.id] || 0;
-      const onTable = state.seats.includes(p.id);
-      return `
-        <tr>
-          <td><strong>${esc(p.name)}</strong> ${onTable ? '<span class="badge b-zimo">枱面</span>' : ''}</td>
-          <td class="${clsMoney(mVal)}">${fmtMoney(mVal)}</td>
-          <td class="${clsMoney(fVal)}">${fmtMoney(fVal)}</td>
-          <td class="${clsMoney(tVal)}" style="font-weight:800;">${fmtMoney(tVal)}</td>
-        </tr>
-      `;
-    }).join('');
+    if (!state.players.length) {
+      tb.innerHTML = '<tr><td colspan="4" style="text-align:center;color:var(--muted);padding:12px;">暫未加入任何朋友</td></tr>';
+    } else {
+      tb.innerHTML = state.players.map(p => {
+        const mVal = mj[p.id] || 0;
+        const fVal = meal[p.id] || 0;
+        const tVal = total[p.id] || 0;
+        const onTable = state.seats.includes(p.id);
+        return `
+          <tr>
+            <td><strong>${esc(p.name)}</strong> ${onTable ? '<span class="badge b-zimo">枱面</span>' : ''}</td>
+            <td class="${clsMoney(mVal)}">${fmtMoney(mVal)}</td>
+            <td class="${clsMoney(fVal)}">${fmtMoney(fVal)}</td>
+            <td class="${clsMoney(tVal)}" style="font-weight:800;">${fmtMoney(tVal)}</td>
+          </tr>
+        `;
+      }).join('');
+    }
 
     const activeMap = ui.settleMode === 'mahjong' ? mj : (ui.settleMode === 'meals' ? meal : total);
     const txs = computeTransfers(activeMap);
@@ -1058,16 +1100,22 @@
 
     // Pool chips
     const { mj, meal } = computeBalances();
-    document.getElementById('poolChips').innerHTML = state.players.map(p => {
-      const canDel = state.players.length > 4 && !state.seats.includes(p.id) && Math.abs(mj[p.id]) < 0.01 && Math.abs(meal[p.id]) < 0.01;
-      return `<span class="chip active">${esc(p.name)} ${canDel ? `<b class="rm-p" data-pid="${p.id}" style="margin-left:4px;color:#fca5a5;">✕</b>` : ''}</span>`;
-    }).join('');
-    document.querySelectorAll('.rm-p').forEach(x => x.addEventListener('click', e => {
-      e.stopPropagation();
-      state.players = state.players.filter(p => p.id !== x.dataset.pid);
-      saveState();
-      renderAll();
-    }));
+    if (!state.players.length) {
+      document.getElementById('poolChips').innerHTML = '<div class="hint">暫未有朋友，喺上面輸入名即可加入（首 4 位會自動坐上東、南、西、北位）。</div>';
+    } else {
+      document.getElementById('poolChips').innerHTML = state.players.map(p => {
+        const canDel = Math.abs(mj[p.id]) < 0.01 && Math.abs(meal[p.id]) < 0.01;
+        return `<span class="chip active">${esc(p.name)} ${canDel ? `<b class="rm-p" data-pid="${p.id}" style="margin-left:4px;color:#fca5a5;cursor:pointer;">✕</b>` : ''}</span>`;
+      }).join('');
+      document.querySelectorAll('.rm-p').forEach(x => x.addEventListener('click', e => {
+        e.stopPropagation();
+        const pid = x.dataset.pid;
+        state.seats = state.seats.map(s => (s === pid ? null : s));
+        state.players = state.players.filter(p => p.id !== pid);
+        saveState();
+        renderAll();
+      }));
+    }
 
     // Stake presets & table
     document.getElementById('customCapInput').value = state.fanTable[10];
@@ -1116,7 +1164,7 @@
     }
   }
 
-  function addPlayerToPool(rawName) {
+  function addPlayerToPool(rawName, autoSeat = true) {
     const name = String(rawName || '').trim();
     if (!name) return null;
     const existing = state.players.find(p => p.name === name);
@@ -1124,6 +1172,10 @@
     const p = { id: 'p_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), name };
     state.players.push(p);
     ui.mealSharers.add(p.id);
+    if (autoSeat) {
+      const emptyIdx = state.seats.indexOf(null);
+      if (emptyIdx !== -1) state.seats[emptyIdx] = p.id;
+    }
     if (!frequentNames.includes(name)) { frequentNames.unshift(name); saveFrequent(); }
     saveState();
     renderAll();
@@ -1159,6 +1211,7 @@
   document.getElementById('falseCustomAmt').addEventListener('input', updateHandPreview);
 
   document.getElementById('btnRecordHand').addEventListener('click', () => {
+    if (state.seats.filter(Boolean).length < 4) return toast('請先坐齊 4 位玩家');
     const res = computeCurrentHandDeltas();
     const now = new Date();
     const time = now.toTimeString().slice(0, 5);
@@ -1188,14 +1241,14 @@
   document.getElementById('btnCloseSwap').addEventListener('click', () => document.getElementById('swapModal').classList.remove('show'));
   document.getElementById('btnSwapAddNew').addEventListener('click', () => {
     const inp = document.getElementById('swapNewName');
-    const p = addPlayerToPool(inp.value);
+    const p = addPlayerToPool(inp.value, false);
     if (!p) return;
     if (state.seats.includes(p.id)) return toast(`${p.name} 已經喺枱面！`);
     state.seats[ui.swapSeatIdx] = p.id;
     saveState();
     document.getElementById('swapModal').classList.remove('show');
     renderAll();
-    toast(`已換上 ${p.name}`);
+    toast(`已坐低 ${p.name}`);
   });
 
   // Meal events
@@ -1213,7 +1266,7 @@
     renderMeals();
   });
   document.getElementById('btnMealTable').addEventListener('click', () => {
-    ui.mealSharers = new Set(state.seats);
+    ui.mealSharers = new Set(state.seats.filter(Boolean));
     renderMeals();
   });
   document.getElementById('btnMealNone').addEventListener('click', () => {
@@ -1226,7 +1279,7 @@
     const amount = Number(document.getElementById('mealAmount').value) || 0;
     const payerId = document.getElementById('mealPayer').value;
     const sharerIds = Array.from(ui.mealSharers);
-    if (amount <= 0 || !sharerIds.length) return toast('請輸入金額並揀選分攤朋友');
+    if (!payerId || amount <= 0 || !sharerIds.length) return toast('請先加入朋友、輸入金額並揀選分攤朋友');
 
     const shares = {};
     if (document.getElementById('chkMealCustomSplit').checked) {
@@ -1316,14 +1369,17 @@
       });
       saveHistory();
     }
-    const keepPlayers = state.players.slice(0, 4);
+    const prevStakeName = state.stakeName;
+    const prevMinFan = state.minFan;
+    const prevFanTable = { ...state.fanTable };
     state = defaultState();
-    state.players = keepPlayers;
-    state.seats = keepPlayers.map(p => p.id);
-    ui.mealSharers = new Set(state.players.map(p => p.id));
+    state.stakeName = prevStakeName;
+    state.minFan = prevMinFan;
+    state.fanTable = prevFanTable;
+    ui.mealSharers = new Set();
     saveState();
     renderAll();
-    toast('已存檔舊局並開啟新局！');
+    toast('已存檔舊局並開啟全新空白牌局！');
   });
 
   document.getElementById('btnResetSession').addEventListener('click', () => {
