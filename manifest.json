@@ -1,0 +1,18 @@
+{
+  "name": "雀局食飯計數神器",
+  "short_name": "麻雀食飯數",
+  "description": "香港廣東麻雀（全銃辣辣上 10 番頂 + 食詐糊）連食飯分帳計數工具，支援中途換人與即時自動儲存",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#0b1914",
+  "theme_color": "#0b1914",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

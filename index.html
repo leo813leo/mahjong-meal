@@ -1,0 +1,1342 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="麻雀食飯數">
+<meta name="theme-color" content="#0b1914">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon.svg">
+<title>雀局食飯計數神器 — 廣東麻雀全銃辣辣上 + 食飯分帳</title>
+<style>
+  :root {
+    --bg: #0b1914;
+    --panel: #122620;
+    --panel-2: #19332b;
+    --border: #25483d;
+    --text: #f8fafc;
+    --muted: #94b4a8;
+    --gold: #f59e0b;
+    --gold-soft: rgba(245, 158, 11, 0.16);
+    --green: #10b981;
+    --green-soft: rgba(16, 185, 129, 0.16);
+    --red: #f87171;
+    --red-soft: rgba(248, 113, 113, 0.16);
+    --blue: #38bdf8;
+    --radius: 12px;
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; height: 100dvh; overflow: hidden; background: var(--bg); color: var(--text); }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang HK", "Microsoft JhengHei", "Segoe UI", sans-serif;
+    font-size: 13.5px;
+    line-height: 1.45;
+    display: flex;
+    flex-direction: column;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  /* Header */
+  header {
+    padding: calc(10px + var(--safe-top)) 14px 10px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+  .brand { display: flex; align-items: center; gap: 8px; }
+  .tile-logo {
+    width: 30px; height: 34px; border-radius: 6px;
+    background: #fefce8; border: 2px solid #d97706; color: #dc2626;
+    display: flex; align-items: center; justify-content: center;
+    font-weight: 900; font-size: 17px; flex-shrink: 0;
+  }
+  .brand-title { font-weight: 800; font-size: 15px; }
+  .stake-pill {
+    font-size: 11px; font-weight: 700; color: #fcd34d;
+    background: var(--gold-soft); border: 1px solid rgba(245,158,11,0.4);
+    padding: 3px 9px; border-radius: 999px; cursor: pointer; white-space: nowrap;
+  }
+  .saved-dot {
+    font-size: 10.5px; color: #6ee7b7; display: flex; align-items: center; gap: 3px;
+  }
+
+  /* Main scrollable body */
+  main {
+    flex: 1;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    padding: 12px 12px 24px;
+  }
+  .pane { display: none; flex-direction: column; gap: 12px; max-width: 680px; margin: 0 auto; }
+  .pane.active { display: flex; }
+
+  /* Cards */
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 13px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .card-hd {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    font-weight: 700; font-size: 13.5px; color: #e2f1ec;
+  }
+  .hint { font-size: 11.5px; color: var(--muted); }
+
+  /* Buttons & Inputs */
+  button, input, select { font-family: inherit; font-size: 13px; }
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+    padding: 8px 12px; border-radius: 8px;
+    border: 1px solid var(--border); background: var(--panel-2); color: var(--text);
+    font-weight: 600; cursor: pointer; white-space: nowrap; transition: opacity 0.12s;
+  }
+  .btn:active:not(:disabled) { opacity: 0.75; }
+  .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+  .btn-gold { background: var(--gold); border-color: var(--gold); color: #1c1917; font-weight: 800; }
+  .btn-green { background: var(--green); border-color: var(--green); color: #022c22; font-weight: 800; }
+  .btn-red { background: var(--red-soft); border-color: rgba(248,113,113,0.45); color: #fca5a5; }
+  .btn-sm { padding: 5px 9px; font-size: 12px; }
+  .btn-xs { padding: 3px 7px; font-size: 11.5px; }
+  .btn-block { width: 100%; padding: 10px; font-size: 14px; }
+
+  input[type="text"], input[type="number"], select {
+    width: 100%; padding: 8px 10px; border-radius: 8px;
+    border: 1px solid var(--border); background: var(--bg); color: var(--text);
+    user-select: text; -webkit-user-select: text;
+  }
+  input:focus, select:focus { outline: none; border-color: var(--gold); }
+
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+
+  /* 4 Seats Grid */
+  .seats-grid {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
+  }
+  .seat-card {
+    background: var(--panel-2);
+    border: 1.5px solid var(--border);
+    border-radius: 10px;
+    padding: 10px;
+    display: flex; flex-direction: column; gap: 4px;
+    position: relative;
+  }
+  .seat-top { display: flex; align-items: center; justify-content: space-between; }
+  .seat-wind {
+    font-size: 11px; font-weight: 800; color: #fcd34d;
+    background: var(--gold-soft); padding: 1px 6px; border-radius: 4px;
+  }
+  .seat-name { font-size: 15px; font-weight: 800; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .seat-bal { font-size: 15px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .pos { color: #34d399; }
+  .neg { color: #f87171; }
+  .zero { color: var(--muted); }
+
+  /* Selector Pills */
+  .seg-bar {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px;
+    background: var(--bg); padding: 4px; border-radius: 9px; border: 1px solid var(--border);
+  }
+  .seg-btn {
+    border: none; background: transparent; color: var(--muted);
+    padding: 7px 4px; border-radius: 6px; font-size: 12.5px; font-weight: 700; cursor: pointer;
+  }
+  .seg-btn.active { background: var(--gold); color: #1c1917; }
+  .seg-btn.active.danger-mode { background: #ef4444; color: #fff; }
+
+  .pick-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
+  .pick-btn {
+    padding: 9px 8px; border-radius: 8px; border: 1.5px solid var(--border);
+    background: var(--bg); color: var(--text); font-weight: 700; cursor: pointer; text-align: center;
+  }
+  .pick-btn.active { border-color: var(--green); background: var(--green-soft); color: #6ee7b7; }
+  .pick-btn.active-lose { border-color: var(--red); background: var(--red-soft); color: #fca5a5; }
+
+  .fan-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .fan-btn {
+    padding: 7px 4px; border-radius: 8px; border: 1.5px solid var(--border);
+    background: var(--bg); color: var(--text); cursor: pointer;
+    display: flex; flex-direction: column; align-items: center; gap: 1px;
+  }
+  .fan-btn b { font-size: 13px; }
+  .fan-btn span { font-size: 10.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .fan-btn.active { border-color: var(--gold); background: var(--gold-soft); }
+  .fan-btn.active b, .fan-btn.active span { color: #fde68a; }
+
+  .preview-box {
+    background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
+    padding: 8px 10px; font-size: 12.5px; color: #fde68a; font-weight: 600; text-align: center;
+  }
+
+  /* Log & Meal items */
+  .log-list { display: flex; flex-direction: column; gap: 7px; }
+  .log-item {
+    background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px;
+    padding: 9px 10px; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  }
+  .log-meta { font-size: 11px; color: var(--muted); }
+  .log-main { font-size: 13px; font-weight: 600; }
+  .badge {
+    display: inline-block; padding: 1px 6px; border-radius: 4px; font-size: 10.5px; font-weight: 700; margin-right: 4px;
+  }
+  .b-discard { background: rgba(56,189,248,0.18); color: #7dd3fc; }
+  .b-zimo { background: var(--green-soft); color: #6ee7b7; }
+  .b-bao { background: var(--gold-soft); color: #fcd34d; }
+  .b-false { background: var(--red-soft); color: #fca5a5; }
+
+  /* Chips for meal sharing */
+  .chip-wrap { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip {
+    padding: 6px 10px; border-radius: 999px; border: 1.5px solid var(--border);
+    background: var(--bg); color: var(--muted); font-size: 12px; font-weight: 600; cursor: pointer;
+  }
+  .chip.active { border-color: var(--green); background: var(--green-soft); color: #6ee7b7; }
+
+  /* Settlement Table */
+  table.settle-tbl { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  table.settle-tbl th, table.settle-tbl td {
+    padding: 8px 6px; border-bottom: 1px solid var(--border); text-align: right; font-variant-numeric: tabular-nums;
+  }
+  table.settle-tbl th:first-child, table.settle-tbl td:first-child { text-align: left; }
+  table.settle-tbl th { color: var(--muted); font-size: 11.5px; }
+
+  .transfer-card {
+    background: var(--panel-2); border: 1px solid var(--gold); border-radius: 9px;
+    padding: 10px 12px; display: flex; align-items: center; justify-content: space-between;
+    font-weight: 700; font-size: 14px;
+  }
+  .transfer-amt { color: #fcd34d; font-size: 16px; font-variant-numeric: tabular-nums; }
+
+  /* Bottom Navigation */
+  nav.dock {
+    display: grid; grid-template-columns: repeat(4, 1fr);
+    background: var(--panel); border-top: 1px solid var(--border);
+    padding-bottom: var(--safe-bottom); flex-shrink: 0;
+  }
+  .dock-btn {
+    border: none; background: transparent; color: var(--muted);
+    padding: 8px 4px 9px; display: flex; flex-direction: column; align-items: center; gap: 2px;
+    font-size: 11px; font-weight: 700; cursor: pointer;
+  }
+  .dock-btn .di { font-size: 18px; }
+  .dock-btn.active { color: #fcd34d; background: rgba(245,158,11,0.1); }
+
+  /* Modal */
+  .modal-bg {
+    position: fixed; inset: 0; z-index: 100; background: rgba(0,0,0,0.75);
+    display: none; align-items: center; justify-content: center; padding: 16px;
+  }
+  .modal-bg.show { display: flex; }
+  .modal-box {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 14px;
+    width: 100%; max-width: 380px; padding: 16px; display: flex; flex-direction: column; gap: 12px;
+    max-height: 85vh; overflow-y: auto;
+  }
+
+  .toast {
+    position: fixed; top: calc(64px + var(--safe-top)); left: 50%; transform: translateX(-50%);
+    z-index: 200; background: #10b981; color: #022c22; padding: 8px 16px; border-radius: 999px;
+    font-weight: 800; font-size: 12.5px; display: none; box-shadow: 0 4px 16px rgba(0,0,0,0.5);
+  }
+  .toast.show { display: block; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <div class="tile-logo">中</div>
+    <div>
+      <div class="brand-title">雀局食飯計數</div>
+      <div class="saved-dot">● 自動本機儲存中</div>
+    </div>
+  </div>
+  <div style="display:flex;align-items:center;gap:6px;">
+    <button class="stake-pill" id="hdrStakePill">五一 · 10番頂 $256</button>
+  </div>
+</header>
+
+<main>
+  <!-- ==================== TAB 1: MAHJONG TABLE ==================== -->
+  <section class="pane active" id="pane-table">
+    <!-- 4 Seats -->
+    <div class="card">
+      <div class="card-hd">
+        <span>🀄 枱面 4 位（撳「換人」隨時頂手）</span>
+        <span class="hint" id="roundCountLbl">已記 0 鋪</span>
+      </div>
+      <div class="seats-grid" id="seatsGrid"></div>
+    </div>
+
+    <!-- Quick Record Hand -->
+    <div class="card">
+      <div class="card-hd">
+        <span>⚡ 快速記一鋪</span>
+        <button class="btn btn-xs btn-red" id="btnUndoHand" disabled>↩ 撤銷上一鋪</button>
+      </div>
+
+      <div class="seg-bar" id="handTypeBar">
+        <button class="seg-btn active" data-type="discard">出銃</button>
+        <button class="seg-btn" data-type="zimo">自摸</button>
+        <button class="seg-btn" data-type="bao">包自摸</button>
+        <button class="seg-btn" data-type="false">食詐糊</button>
+      </div>
+
+      <div>
+        <div class="hint" id="lblWinner" style="margin-bottom:5px;">邊個食糊？</div>
+        <div class="pick-grid" id="pickWinner"></div>
+      </div>
+
+      <div id="loserSection">
+        <div class="hint" id="lblLoser" style="margin-bottom:5px;">邊個出銃？</div>
+        <div class="pick-grid" id="pickLoser"></div>
+      </div>
+
+      <div id="fanSection">
+        <div class="hint" style="margin-bottom:5px;">幾多番？（全銃辣辣上 · 10 番頂）</div>
+        <div class="fan-grid" id="pickFan"></div>
+      </div>
+
+      <div id="falseSection" style="display:none;flex-direction:column;gap:8px;">
+        <div class="hint">食詐糊罰款（賠畀其餘三家每人幾多）：</div>
+        <div class="chip-wrap" id="falsePresetBar">
+          <button class="chip active" data-fmode="halfCap">三家各賠自摸頂 (<span id="fHalfCapAmt">$128</span>)</button>
+          <button class="chip" data-fmode="fullCap">三家各賠全銃頂 (<span id="fFullCapAmt">$256</span>)</button>
+          <button class="chip" data-fmode="custom">自訂每家賠金額</button>
+        </div>
+        <div id="falseCustomWrap" style="display:none;">
+          <input type="number" id="falseCustomAmt" placeholder="輸入賠畀每家金額 (HK$)" min="1" value="100">
+        </div>
+      </div>
+
+      <div class="preview-box" id="handPreview">請揀選玩家與番數</div>
+      <button class="btn btn-gold btn-block" id="btnRecordHand">✓ 確認記錄此鋪</button>
+    </div>
+
+    <!-- Hand History -->
+    <div class="card">
+      <div class="card-hd">
+        <span>📜 牌局逐鋪紀錄</span>
+        <span class="hint" id="handLogCount">0 筆</span>
+      </div>
+      <div class="log-list" id="handLogList">
+        <div class="hint" style="text-align:center;padding:10px;">暫未有紀錄</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== TAB 2: MEAL SPLIT ==================== -->
+  <section class="pane" id="pane-meals">
+    <div class="card">
+      <div class="card-hd"><span>🍜 新增食飯 / 外賣 / 飲品消費</span></div>
+
+      <div class="chip-wrap" id="mealQuickNames">
+        <button class="chip" data-mname="午飯">午飯</button>
+        <button class="chip" data-mname="下午茶外賣">下午茶外賣</button>
+        <button class="chip" data-mname="晚飯">晚飯</button>
+        <button class="chip" data-mname="宵夜">宵夜</button>
+        <button class="chip" data-mname="零食飲品">零食飲品</button>
+      </div>
+
+      <div class="grid-2">
+        <div>
+          <div class="hint" style="margin-bottom:4px;">消費項目</div>
+          <input type="text" id="mealName" placeholder="例如：晚飯打邊爐">
+        </div>
+        <div>
+          <div class="hint" style="margin-bottom:4px;">總金額 (HK$)</div>
+          <input type="number" id="mealAmount" placeholder="0" min="0" step="0.1">
+        </div>
+      </div>
+
+      <div>
+        <div class="hint" style="margin-bottom:4px;">邊個先墊支 (Paid by)？</div>
+        <select id="mealPayer"></select>
+      </div>
+
+      <div>
+        <div class="row" style="margin-bottom:6px;">
+          <span class="hint">邊幾個人有份夾？</span>
+          <div style="display:flex;gap:4px;">
+            <button class="btn btn-xs" id="btnMealAll">全體</button>
+            <button class="btn btn-xs" id="btnMealTable">枱面4人</button>
+            <button class="btn btn-xs" id="btnMealNone">清空</button>
+          </div>
+        </div>
+        <div class="chip-wrap" id="mealSharers"></div>
+      </div>
+
+      <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);cursor:pointer;">
+        <input type="checkbox" id="chkMealCustomSplit">
+        <span>個別自訂每人金額（有人食貴啲／唔飲酒時用）</span>
+      </label>
+      <div id="mealCustomInputs" style="display:none;flex-direction:column;gap:6px;"></div>
+
+      <div class="preview-box" id="mealPreview">輸入金額並揀選分攤朋友</div>
+      <button class="btn btn-green btn-block" id="btnAddMeal">➕ 加入呢筆消費</button>
+    </div>
+
+    <div class="card">
+      <div class="card-hd">
+        <span>🧾 已記消費清單</span>
+        <span class="hint" id="mealTotalLbl">共 HK$ 0</span>
+      </div>
+      <div class="log-list" id="mealList">
+        <div class="hint" style="text-align:center;padding:10px;">暫未有食飯消費紀錄</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== TAB 3: SETTLEMENT ==================== -->
+  <section class="pane" id="pane-settle">
+    <div class="card">
+      <div class="card-hd"><span>💰 結算模式</span></div>
+      <div class="seg-bar" style="grid-template-columns:repeat(3,1fr);" id="settleModeBar">
+        <button class="seg-btn active" data-smode="combined">合併一條數</button>
+        <button class="seg-btn" data-smode="mahjong">淨睇麻雀</button>
+        <button class="seg-btn" data-smode="meals">淨睇食飯</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-hd">
+        <span>📊 全體朋友結算表</span>
+        <span class="hint" id="settleSummaryHint"></span>
+      </div>
+      <table class="settle-tbl">
+        <thead>
+          <tr>
+            <th>朋友</th>
+            <th>麻雀</th>
+            <th>食飯</th>
+            <th>最終淨額</th>
+          </tr>
+        </thead>
+        <tbody id="settleTableBody"></tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <div class="card-hd">
+        <span>💸 最少轉帳找數清單（PayMe / FPS）</span>
+      </div>
+      <div id="transferList" style="display:flex;flex-direction:column;gap:8px;"></div>
+      <button class="btn btn-gold btn-block" id="btnCopyWhatsapp">📋 一鍵複製 WhatsApp 找數報告</button>
+    </div>
+  </section>
+
+  <!-- ==================== TAB 4: SETUP & HISTORY ==================== -->
+  <section class="pane" id="pane-setup">
+    <!-- Player Pool -->
+    <div class="card">
+      <div class="card-hd"><span>👥 今次聚會總名單（支援隨時加人）</span></div>
+      <div style="display:flex;gap:6px;">
+        <input type="text" id="newPlayerName" placeholder="輸入朋友名（例如：阿強）">
+        <button class="btn btn-green" id="btnAddPlayer">➕ 加入</button>
+      </div>
+      <div id="frequentWrap" style="display:none;">
+        <div class="hint" style="margin-bottom:5px;">常用牌友（撳一下即加入今次名單）：</div>
+        <div class="chip-wrap" id="frequentChips"></div>
+      </div>
+      <div class="chip-wrap" id="poolChips"></div>
+    </div>
+
+    <!-- Stake Settings -->
+    <div class="card">
+      <div class="card-hd"><span>⚙️ 今局打幾大（全銃 · 辣辣上 · 10 番頂）</span></div>
+      <div class="chip-wrap" id="stakePresets">
+        <button class="chip" data-preset="25">二五雞 ($128頂)</button>
+        <button class="chip active" data-preset="51">五一 ($256頂)</button>
+        <button class="chip" data-preset="12">一二 ($512頂)</button>
+        <button class="chip" data-preset="24">二四 ($1024頂)</button>
+        <button class="chip" data-preset="500">五百頂 ($500頂)</button>
+      </div>
+
+      <div class="grid-2">
+        <div>
+          <div class="hint" style="margin-bottom:4px;">自訂 10 番頂金額 (出銃 HK$)</div>
+          <div style="display:flex;gap:5px;">
+            <input type="number" id="customCapInput" value="256" min="16" step="16">
+            <button class="btn btn-sm btn-gold" id="btnApplyCap">套用</button>
+          </div>
+        </div>
+        <div>
+          <div class="hint" style="margin-bottom:4px;">起糊番數</div>
+          <select id="minFanSelect">
+            <option value="3" selected>3 番起糊（標準）</option>
+            <option value="1">1 番起糊</option>
+            <option value="0">0 番起糊（雞糊）</option>
+          </select>
+        </div>
+      </div>
+
+      <div>
+        <div class="hint" style="margin-bottom:6px;">各番數出銃金額（可直接逐個修改，自摸每人自動除 2）：</div>
+        <div class="grid-4" id="fanTableInputs"></div>
+      </div>
+    </div>
+
+    <!-- Session Management & History -->
+    <div class="card">
+      <div class="card-hd"><span>🗂️ 牌局管理與歷史紀錄</span></div>
+      <div class="grid-2">
+        <button class="btn btn-gold" id="btnNewSession">🆕 開新局（存檔今局）</button>
+        <button class="btn btn-red" id="btnResetSession">🗑 清空今局紀錄</button>
+      </div>
+      <div class="log-list" id="historyList"></div>
+    </div>
+  </section>
+</main>
+
+<nav class="dock">
+  <button class="dock-btn active" data-pane="table"><span class="di">🀄</span><span>麻雀枱面</span></button>
+  <button class="dock-btn" data-pane="meals"><span class="di">🍜</span><span>食飯分帳</span></button>
+  <button class="dock-btn" data-pane="settle"><span class="di">💰</span><span>總結算</span></button>
+  <button class="dock-btn" data-pane="setup"><span class="di">⚙️</span><span>設定/名單</span></button>
+</nav>
+
+<!-- Swap Seat Modal -->
+<div class="modal-bg" id="swapModal">
+  <div class="modal-box">
+    <div class="card-hd">
+      <span id="swapModalTitle">更換座位玩家</span>
+      <button class="btn btn-xs" id="btnCloseSwap">✕</button>
+    </div>
+    <div class="hint">換人唔會影響原本玩家已經記低嘅贏輸帳目！</div>
+    <div class="chip-wrap" id="swapCandidateList"></div>
+    <div style="display:flex;gap:6px;margin-top:4px;">
+      <input type="text" id="swapNewName" placeholder="或直接打新朋友名頂上...">
+      <button class="btn btn-sm btn-green" id="btnSwapAddNew">頂上</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(() => {
+  'use strict';
+
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  }
+
+  const STORAGE_KEY = 'mj_meal_session_v1';
+  const FREQ_KEY = 'mj_meal_frequent_v1';
+  const HIST_KEY = 'mj_meal_history_v1';
+  const WINDS = ['東', '南', '西', '北'];
+
+  // Standard HK 辣辣上 ratios relative to 10-fan cap (16 units = 10 fan)
+  // 0: 0.125, 1: 0.25, 2: 0.5, 3: 1, 4: 2, 5: 3, 6: 4, 7: 6, 8: 8, 9: 12, 10: 16
+  function buildLalaTable(cap10) {
+    const u = cap10 / 16;
+    const roundClean = v => Math.round(v * 2) / 2;
+    return {
+      0: Math.max(1, roundClean(u * 0.125)),
+      1: Math.max(2, roundClean(u * 0.25)),
+      2: Math.max(4, roundClean(u * 0.5)),
+      3: roundClean(u * 1),
+      4: roundClean(u * 2),
+      5: roundClean(u * 3),
+      6: roundClean(u * 4),
+      7: roundClean(u * 6),
+      8: roundClean(u * 8),
+      9: roundClean(u * 12),
+      10: roundClean(u * 16),
+    };
+  }
+
+  const PRESETS = {
+    '25': { label: '二五雞', cap: 128 },
+    '51': { label: '五一', cap: 256 },
+    '12': { label: '一二', cap: 512 },
+    '24': { label: '二四', cap: 1024 },
+    '500': { label: '五百頂', cap: 500 },
+  };
+
+  // --- Default Session State ---
+  function defaultState() {
+    return {
+      createdAt: new Date().toISOString(),
+      stakeName: '五一',
+      minFan: 3,
+      fanTable: buildLalaTable(256),
+      players: [
+        { id: 'p1', name: '玩家A' },
+        { id: 'p2', name: '玩家B' },
+        { id: 'p3', name: '玩家C' },
+        { id: 'p4', name: '玩家D' },
+      ],
+      seats: ['p1', 'p2', 'p3', 'p4'],
+      hands: [],
+      meals: [],
+    };
+  }
+
+  let state = loadState();
+  let frequentNames = loadJson(FREQ_KEY, ['阿明', '阿強', '阿華', '阿欣', '家豪', '佩儀']);
+  let historyList = loadJson(HIST_KEY, []);
+
+  // Transient UI selections
+  const ui = {
+    handType: 'discard', // discard | zimo | bao | false
+    winnerId: state.seats[0],
+    loserId: state.seats[1],
+    fan: 3,
+    falseMode: 'halfCap', // halfCap | fullCap | custom
+    mealSharers: new Set(state.players.map(p => p.id)),
+    settleMode: 'combined', // combined | mahjong | meals
+    swapSeatIdx: -1,
+  };
+
+  function loadJson(key, fallback) {
+    try { const raw = localStorage.getItem(key); return raw ? JSON.parse(raw) : fallback; }
+    catch { return fallback; }
+  }
+  function loadState() {
+    const s = loadJson(STORAGE_KEY, null);
+    if (!s || !Array.isArray(s.players) || s.players.length < 4) return defaultState();
+    return s;
+  }
+  function saveState() {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  }
+  function saveFrequent() {
+    localStorage.setItem(FREQ_KEY, JSON.stringify(frequentNames.slice(0, 24)));
+  }
+  function saveHistory() {
+    localStorage.setItem(HIST_KEY, JSON.stringify(historyList.slice(0, 30)));
+  }
+
+  function toast(msg) {
+    const el = document.getElementById('toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(el._t);
+    el._t = setTimeout(() => el.classList.remove('show'), 2200);
+  }
+
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  const getPlayer = id => state.players.find(p => p.id === id);
+  const playerName = id => (getPlayer(id)?.name || '已刪除');
+  const fmtMoney = n => {
+    const r = Math.round(n * 10) / 10;
+    const abs = Math.abs(r).toLocaleString('en-US', { maximumFractionDigits: 1 });
+    if (r > 0) return `+$${abs}`;
+    if (r < 0) return `-$${abs}`;
+    return '$0';
+  };
+  const fmtDollar = n => `$${(Math.round(n * 10) / 10).toLocaleString('en-US', { maximumFractionDigits: 1 })}`;
+  const clsMoney = n => (n > 0.05 ? 'pos' : (n < -0.05 ? 'neg' : 'zero'));
+
+  // --- Core Ledger Calculation (100% derived from hands + meals so swaps/deletes are always exact!) ---
+  function computeBalances() {
+    const mj = {};
+    const meal = {};
+    state.players.forEach(p => { mj[p.id] = 0; meal[p.id] = 0; });
+
+    for (const h of state.hands) {
+      for (const [pid, delta] of Object.entries(h.deltas || {})) {
+        mj[pid] = (mj[pid] || 0) + delta;
+      }
+    }
+    for (const m of state.meals) {
+      meal[m.payerId] = (meal[m.payerId] || 0) + m.amount;
+      for (const [pid, share] of Object.entries(m.shares || {})) {
+        meal[pid] = (meal[pid] || 0) - share;
+      }
+    }
+
+    const total = {};
+    state.players.forEach(p => {
+      total[p.id] = (mj[p.id] || 0) + (meal[p.id] || 0);
+    });
+    return { mj, meal, total };
+  }
+
+  // Greedy Min-Transfer Settlement Algorithm
+  function computeTransfers(balMap) {
+    const debtors = [];
+    const creditors = [];
+    for (const p of state.players) {
+      const v = Math.round((balMap[p.id] || 0) * 10) / 10;
+      if (v < -0.05) debtors.push({ id: p.id, name: p.name, amt: -v });
+      else if (v > 0.05) creditors.push({ id: p.id, name: p.name, amt: v });
+    }
+    debtors.sort((a, b) => b.amt - a.amt);
+    creditors.sort((a, b) => b.amt - a.amt);
+
+    const tx = [];
+    let i = 0, j = 0;
+    while (i < debtors.length && j < creditors.length) {
+      const pay = Math.min(debtors[i].amt, creditors[j].amt);
+      if (pay > 0.05) {
+        tx.push({ from: debtors[i].name, to: creditors[j].name, amt: Math.round(pay * 10) / 10 });
+      }
+      debtors[i].amt -= pay;
+      creditors[j].amt -= pay;
+      if (debtors[i].amt < 0.05) i++;
+      if (creditors[j].amt < 0.05) j++;
+    }
+    return tx;
+  }
+
+  // --- Render Header ---
+  function renderHeader() {
+    document.getElementById('hdrStakePill').textContent = `${state.stakeName} · 10番頂 ${fmtDollar(state.fanTable[10])}`;
+  }
+
+  // --- Render Tab 1: Table ---
+  function renderTable() {
+    const { mj } = computeBalances();
+    document.getElementById('roundCountLbl').textContent = `已記 ${state.hands.length} 鋪`;
+    document.getElementById('btnUndoHand').disabled = state.hands.length === 0;
+
+    // Ensure ui.winnerId & loserId are seated
+    if (!state.seats.includes(ui.winnerId)) ui.winnerId = state.seats[0];
+    if (!state.seats.includes(ui.loserId) || ui.loserId === ui.winnerId) {
+      ui.loserId = state.seats.find(id => id !== ui.winnerId) || state.seats[1];
+    }
+
+    // 4 Seats
+    const grid = document.getElementById('seatsGrid');
+    grid.innerHTML = state.seats.map((pid, idx) => {
+      const bal = mj[pid] || 0;
+      return `
+        <div class="seat-card">
+          <div class="seat-top">
+            <span class="seat-wind">${WINDS[idx]}</span>
+            <button class="btn btn-xs swap-btn" data-seat="${idx}">🔄 換人</button>
+          </div>
+          <div class="seat-name">${esc(playerName(pid))}</div>
+          <div class="seat-bal ${clsMoney(bal)}">${fmtMoney(bal)}</div>
+        </div>
+      `;
+    }).join('');
+
+    grid.querySelectorAll('.swap-btn').forEach(btn => {
+      btn.addEventListener('click', () => openSwapModal(Number(btn.dataset.seat)));
+    });
+
+    // Mode UI toggles
+    document.querySelectorAll('#handTypeBar .seg-btn').forEach(b => {
+      const active = b.dataset.type === ui.handType;
+      b.classList.toggle('active', active);
+      b.classList.toggle('danger-mode', active && ui.handType === 'false');
+    });
+
+    const isFalse = ui.handType === 'false';
+    const needLoser = ui.handType === 'discard' || ui.handType === 'bao';
+    document.getElementById('lblWinner').textContent = isFalse ? '邊個食詐糊？' : '邊個食糊？';
+    document.getElementById('lblLoser').textContent = ui.handType === 'bao' ? '邊個包自摸？' : '邊個出銃？';
+    document.getElementById('loserSection').style.display = needLoser ? 'block' : 'none';
+    document.getElementById('fanSection').style.display = isFalse ? 'none' : 'block';
+    document.getElementById('falseSection').style.display = isFalse ? 'flex' : 'none';
+
+    // Winner buttons
+    const pw = document.getElementById('pickWinner');
+    pw.innerHTML = state.seats.map(pid => `
+      <button class="pick-btn ${pid === ui.winnerId ? (isFalse ? 'active-lose' : 'active') : ''}" data-pid="${pid}">${esc(playerName(pid))}</button>
+    `).join('');
+    pw.querySelectorAll('.pick-btn').forEach(b => b.addEventListener('click', () => {
+      ui.winnerId = b.dataset.pid;
+      if (ui.loserId === ui.winnerId) ui.loserId = state.seats.find(id => id !== ui.winnerId);
+      renderTable();
+    }));
+
+    // Loser buttons
+    if (needLoser) {
+      const pl = document.getElementById('pickLoser');
+      pl.innerHTML = state.seats.filter(id => id !== ui.winnerId).map(pid => `
+        <button class="pick-btn ${pid === ui.loserId ? 'active-lose' : ''}" data-pid="${pid}">${esc(playerName(pid))}</button>
+      `).join('');
+      pl.querySelectorAll('.pick-btn').forEach(b => b.addEventListener('click', () => {
+        ui.loserId = b.dataset.pid;
+        renderTable();
+      }));
+    }
+
+    // Fan buttons
+    if (!isFalse) {
+      if (ui.fan < state.minFan) ui.fan = state.minFan;
+      const pf = document.getElementById('pickFan');
+      const fans = [];
+      for (let f = state.minFan; f <= 10; f++) fans.push(f);
+      pf.innerHTML = fans.map(f => {
+        const base = state.fanTable[f];
+        const sub = ui.handType === 'discard' ? fmtDollar(base) : `${fmtDollar(base / 2)}×3`;
+        return `
+          <button class="fan-btn ${f === ui.fan ? 'active' : ''}" data-fan="${f}">
+            <b>${f === 10 ? '10番頂' : f + '番'}</b>
+            <span>${sub}</span>
+          </button>
+        `;
+      }).join('');
+      pf.querySelectorAll('.fan-btn').forEach(b => b.addEventListener('click', () => {
+        ui.fan = Number(b.dataset.fan);
+        renderTable();
+      }));
+    } else {
+      document.getElementById('fHalfCapAmt').textContent = fmtDollar(state.fanTable[10] / 2);
+      document.getElementById('fFullCapAmt').textContent = fmtDollar(state.fanTable[10]);
+      document.querySelectorAll('#falsePresetBar .chip').forEach(c => c.classList.toggle('active', c.dataset.fmode === ui.falseMode));
+      document.getElementById('falseCustomWrap').style.display = ui.falseMode === 'custom' ? 'block' : 'none';
+    }
+
+    updateHandPreview();
+    renderHandLogs();
+  }
+
+  function computeCurrentHandDeltas() {
+    const deltas = {};
+    const others = state.seats.filter(id => id !== ui.winnerId);
+    const wName = playerName(ui.winnerId);
+
+    if (ui.handType === 'discard') {
+      const amt = state.fanTable[ui.fan];
+      deltas[ui.winnerId] = amt;
+      deltas[ui.loserId] = -amt;
+      return {
+        deltas,
+        summary: `${wName} 食 ${ui.fan} 番（${playerName(ui.loserId)} 出銃）`,
+        preview: `${wName} +${fmtDollar(amt)} ｜ ${playerName(ui.loserId)} -${fmtDollar(amt)}`,
+      };
+    } else if (ui.handType === 'zimo') {
+      const each = state.fanTable[ui.fan] / 2;
+      deltas[ui.winnerId] = each * 3;
+      others.forEach(id => { deltas[id] = -each; });
+      return {
+        deltas,
+        summary: `${wName} 自摸 ${ui.fan} 番（三家各 ${fmtDollar(each)}）`,
+        preview: `${wName} +${fmtDollar(each * 3)} ｜ 其餘三家各 -${fmtDollar(each)}`,
+      };
+    } else if (ui.handType === 'bao') {
+      const total = (state.fanTable[ui.fan] / 2) * 3;
+      deltas[ui.winnerId] = total;
+      deltas[ui.loserId] = -total;
+      return {
+        deltas,
+        summary: `${wName} 自摸 ${ui.fan} 番（${playerName(ui.loserId)} 包自摸）`,
+        preview: `${wName} +${fmtDollar(total)} ｜ ${playerName(ui.loserId)} 包賠 -${fmtDollar(total)}`,
+      };
+    } else {
+      let each = state.fanTable[10] / 2;
+      if (ui.falseMode === 'fullCap') each = state.fanTable[10];
+      else if (ui.falseMode === 'custom') each = Math.max(1, Number(document.getElementById('falseCustomAmt').value) || 0);
+      deltas[ui.winnerId] = -(each * 3);
+      others.forEach(id => { deltas[id] = each; });
+      return {
+        deltas,
+        summary: `${wName} 食詐糊（賠三家各 ${fmtDollar(each)}）`,
+        preview: `${wName} 食詐糊 -${fmtDollar(each * 3)} ｜ 其餘三家各 +${fmtDollar(each)}`,
+      };
+    }
+  }
+
+  function updateHandPreview() {
+    document.getElementById('handPreview').textContent = computeCurrentHandDeltas().preview;
+  }
+
+  function renderHandLogs() {
+    document.getElementById('handLogCount').textContent = `${state.hands.length} 筆`;
+    const list = document.getElementById('handLogList');
+    if (!state.hands.length) {
+      list.innerHTML = '<div class="hint" style="text-align:center;padding:10px;">暫未有紀錄</div>';
+      return;
+    }
+    const badgeMap = {
+      discard: ['出銃', 'b-discard'],
+      zimo: ['自摸', 'b-zimo'],
+      bao: ['包自摸', 'b-bao'],
+      false: ['食詐糊', 'b-false'],
+    };
+    list.innerHTML = state.hands.slice().reverse().map((h, revIdx) => {
+      const realIdx = state.hands.length - 1 - revIdx;
+      const [bTxt, bCls] = badgeMap[h.type] || ['紀錄', 'b-discard'];
+      return `
+        <div class="log-item">
+          <div>
+            <div class="log-main"><span class="badge ${bCls}">${bTxt}</span>${esc(h.summary)}</div>
+            <div class="log-meta">#${realIdx + 1} · ${esc(h.time)} · 枱面：${h.seats.map(playerName).join('、')}</div>
+          </div>
+          <button class="btn btn-xs btn-red del-hand" data-idx="${realIdx}">✕</button>
+        </div>
+      `;
+    }).join('');
+    list.querySelectorAll('.del-hand').forEach(b => b.addEventListener('click', () => {
+      state.hands.splice(Number(b.dataset.idx), 1);
+      saveState();
+      renderAll();
+      toast('已刪除該鋪紀錄');
+    }));
+  }
+
+  // --- Swap Seat Modal ---
+  function openSwapModal(seatIdx) {
+    ui.swapSeatIdx = seatIdx;
+    const curPid = state.seats[seatIdx];
+    document.getElementById('swapModalTitle').textContent = `更換【${WINDS[seatIdx]}位】(${playerName(curPid)})`;
+    const box = document.getElementById('swapCandidateList');
+    const available = state.players.filter(p => !state.seats.includes(p.id));
+    if (!available.length) {
+      box.innerHTML = '<div class="hint">大名單全部人已經落場，可以直接喺下面打新朋友名頂上。</div>';
+    } else {
+      box.innerHTML = available.map(p => `<button class="chip active" data-pid="${p.id}">🔄 ${esc(p.name)}</button>`).join('');
+      box.querySelectorAll('.chip').forEach(c => c.addEventListener('click', () => {
+        state.seats[ui.swapSeatIdx] = c.dataset.pid;
+        saveState();
+        document.getElementById('swapModal').classList.remove('show');
+        renderAll();
+        toast(`已換上 ${playerName(c.dataset.pid)}`);
+      }));
+    }
+    document.getElementById('swapNewName').value = '';
+    document.getElementById('swapModal').classList.add('show');
+  }
+
+  // --- Render Tab 2: Meals ---
+  function renderMeals() {
+    const payerSel = document.getElementById('mealPayer');
+    const prevPayer = payerSel.value;
+    payerSel.innerHTML = state.players.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('');
+    if (state.players.some(p => p.id === prevPayer)) payerSel.value = prevPayer;
+
+    // Clean stale sharers
+    for (const id of Array.from(ui.mealSharers)) {
+      if (!state.players.some(p => p.id === id)) ui.mealSharers.delete(id);
+    }
+
+    const sharerWrap = document.getElementById('mealSharers');
+    sharerWrap.innerHTML = state.players.map(p => `
+      <button class="chip ${ui.mealSharers.has(p.id) ? 'active' : ''}" data-pid="${p.id}">${esc(p.name)}</button>
+    `).join('');
+    sharerWrap.querySelectorAll('.chip').forEach(c => c.addEventListener('click', () => {
+      const id = c.dataset.pid;
+      if (ui.mealSharers.has(id)) ui.mealSharers.delete(id); else ui.mealSharers.add(id);
+      renderMeals();
+    }));
+
+    const isCustom = document.getElementById('chkMealCustomSplit').checked;
+    const customWrap = document.getElementById('mealCustomInputs');
+    customWrap.style.display = isCustom ? 'flex' : 'none';
+    if (isCustom) {
+      const sharerIds = Array.from(ui.mealSharers);
+      const tot = Number(document.getElementById('mealAmount').value) || 0;
+      const even = sharerIds.length ? (tot / sharerIds.length).toFixed(1) : '0';
+      customWrap.innerHTML = sharerIds.map(id => `
+        <div class="row">
+          <span style="min-width:80px;font-weight:600;">${esc(playerName(id))}</span>
+          <input type="number" class="custom-share-inp" data-pid="${id}" value="${even}" min="0" step="0.1" style="flex:1;">
+        </div>
+      `).join('');
+    }
+    updateMealPreview();
+
+    const sumMeals = state.meals.reduce((s, m) => s + m.amount, 0);
+    document.getElementById('mealTotalLbl').textContent = `共 HK${fmtDollar(sumMeals)}`;
+
+    const list = document.getElementById('mealList');
+    if (!state.meals.length) {
+      list.innerHTML = '<div class="hint" style="text-align:center;padding:10px;">暫未有食飯消費紀錄</div>';
+      return;
+    }
+    list.innerHTML = state.meals.slice().reverse().map((m, revIdx) => {
+      const realIdx = state.meals.length - 1 - revIdx;
+      const sharerNames = Object.keys(m.shares).map(playerName).join('、');
+      return `
+        <div class="log-item">
+          <div>
+            <div class="log-main">🍜 ${esc(m.name)} — <span style="color:#fcd34d;">${fmtDollar(m.amount)}</span></div>
+            <div class="log-meta">${esc(m.time)} · 墊支：${esc(playerName(m.payerId))} · 分攤 (${Object.keys(m.shares).length}人)：${esc(sharerNames)}</div>
+          </div>
+          <button class="btn btn-xs btn-red del-meal" data-idx="${realIdx}">✕</button>
+        </div>
+      `;
+    }).join('');
+    list.querySelectorAll('.del-meal').forEach(b => b.addEventListener('click', () => {
+      state.meals.splice(Number(b.dataset.idx), 1);
+      saveState();
+      renderAll();
+      toast('已刪除消費紀錄');
+    }));
+  }
+
+  function updateMealPreview() {
+    const amt = Number(document.getElementById('mealAmount').value) || 0;
+    const cnt = ui.mealSharers.size;
+    const box = document.getElementById('mealPreview');
+    if (amt <= 0 || cnt === 0) {
+      box.textContent = '輸入金額並揀選分攤朋友';
+      return;
+    }
+    const payer = playerName(document.getElementById('mealPayer').value);
+    const each = amt / cnt;
+    box.textContent = `${payer} 墊支 ${fmtDollar(amt)} ｜ ${cnt} 人分攤（每人約 ${fmtDollar(each)}）`;
+  }
+
+  // --- Render Tab 3: Settlement ---
+  function renderSettle() {
+    const { mj, meal, total } = computeBalances();
+    document.querySelectorAll('#settleModeBar .seg-btn').forEach(b => b.classList.toggle('active', b.dataset.smode === ui.settleMode));
+
+    const tb = document.getElementById('settleTableBody');
+    tb.innerHTML = state.players.map(p => {
+      const mVal = mj[p.id] || 0;
+      const fVal = meal[p.id] || 0;
+      const tVal = total[p.id] || 0;
+      const onTable = state.seats.includes(p.id);
+      return `
+        <tr>
+          <td><strong>${esc(p.name)}</strong> ${onTable ? '<span class="badge b-zimo">枱面</span>' : ''}</td>
+          <td class="${clsMoney(mVal)}">${fmtMoney(mVal)}</td>
+          <td class="${clsMoney(fVal)}">${fmtMoney(fVal)}</td>
+          <td class="${clsMoney(tVal)}" style="font-weight:800;">${fmtMoney(tVal)}</td>
+        </tr>
+      `;
+    }).join('');
+
+    const activeMap = ui.settleMode === 'mahjong' ? mj : (ui.settleMode === 'meals' ? meal : total);
+    const txs = computeTransfers(activeMap);
+    const tList = document.getElementById('transferList');
+    if (!txs.length) {
+      tList.innerHTML = '<div class="hint" style="text-align:center;padding:12px;">全部人已經平手，無需轉帳！</div>';
+    } else {
+      tList.innerHTML = txs.map(t => `
+        <div class="transfer-card">
+          <span>${esc(t.from)} <span style="color:var(--muted);">──▶</span> ${esc(t.to)}</span>
+          <span class="transfer-amt">HK${fmtDollar(t.amt)}</span>
+        </div>
+      `).join('');
+    }
+  }
+
+  function buildWhatsappText() {
+    const { mj, meal, total } = computeBalances();
+    const activeMap = ui.settleMode === 'mahjong' ? mj : (ui.settleMode === 'meals' ? meal : total);
+    const txs = computeTransfers(activeMap);
+    const modeLabel = ui.settleMode === 'mahjong' ? '淨麻雀結算' : (ui.settleMode === 'meals' ? '淨食飯結算' : '麻雀 + 食飯合併總結算');
+    const dateStr = new Date().toLocaleDateString('zh-HK');
+
+    let lines = [
+      `🀄 雀局食飯找數清單 (${dateStr})`,
+      `牌局：${state.stakeName}（10番頂 ${fmtDollar(state.fanTable[10])} · 共 ${state.hands.length} 鋪）`,
+      `模式：${modeLabel}`,
+      `──────────────`,
+      `📊 各人結算：`,
+    ];
+    state.players.forEach(p => {
+      lines.push(`• ${p.name}：麻雀 ${fmtMoney(mj[p.id])} ｜ 食飯 ${fmtMoney(meal[p.id])} ｜ 總計 ${fmtMoney(total[p.id])}`);
+    });
+    lines.push(`──────────────`);
+    lines.push(`💸 轉帳清單（最少轉帳次數）：`);
+    if (!txs.length) lines.push('全部平手，唔使找數！');
+    else txs.forEach(t => lines.push(`👉 ${t.from} 轉畀 ${t.to}：HK${fmtDollar(t.amt)}`));
+    return lines.join('\n');
+  }
+
+  // --- Render Tab 4: Setup & History ---
+  function renderSetup() {
+    // Frequent chips
+    const unusedFreq = frequentNames.filter(n => !state.players.some(p => p.name === n));
+    document.getElementById('frequentWrap').style.display = unusedFreq.length ? 'block' : 'none';
+    document.getElementById('frequentChips').innerHTML = unusedFreq.map(n => `<button class="chip" data-fname="${esc(n)}">+ ${esc(n)}</button>`).join('');
+    document.querySelectorAll('#frequentChips .chip').forEach(c => c.addEventListener('click', () => addPlayerToPool(c.dataset.fname)));
+
+    // Pool chips
+    const { mj, meal } = computeBalances();
+    document.getElementById('poolChips').innerHTML = state.players.map(p => {
+      const canDel = state.players.length > 4 && !state.seats.includes(p.id) && Math.abs(mj[p.id]) < 0.01 && Math.abs(meal[p.id]) < 0.01;
+      return `<span class="chip active">${esc(p.name)} ${canDel ? `<b class="rm-p" data-pid="${p.id}" style="margin-left:4px;color:#fca5a5;">✕</b>` : ''}</span>`;
+    }).join('');
+    document.querySelectorAll('.rm-p').forEach(x => x.addEventListener('click', e => {
+      e.stopPropagation();
+      state.players = state.players.filter(p => p.id !== x.dataset.pid);
+      saveState();
+      renderAll();
+    }));
+
+    // Stake presets & table
+    document.getElementById('customCapInput').value = state.fanTable[10];
+    document.getElementById('minFanSelect').value = String(state.minFan);
+    const ft = document.getElementById('fanTableInputs');
+    let ftHtml = '';
+    for (let f = state.minFan; f <= 10; f++) {
+      ftHtml += `
+        <div>
+          <div class="hint" style="font-size:10.5px;">${f}番 (摸${fmtDollar(state.fanTable[f] / 2)})</div>
+          <input type="number" class="fan-edit-inp" data-fan="${f}" value="${state.fanTable[f]}" min="1" step="0.5" style="padding:5px 6px;">
+        </div>
+      `;
+    }
+    ft.innerHTML = ftHtml;
+    ft.querySelectorAll('.fan-edit-inp').forEach(inp => inp.addEventListener('change', e => {
+      const f = Number(inp.dataset.fan);
+      const val = Math.max(1, Number(e.target.value) || 1);
+      state.fanTable[f] = val;
+      state.stakeName = '自訂';
+      saveState();
+      renderHeader();
+      renderTable();
+      renderSetup();
+    }));
+
+    // History list
+    const hl = document.getElementById('historyList');
+    if (!historyList.length) {
+      hl.innerHTML = '<div class="hint" style="text-align:center;padding:8px;">暫未有歸檔牌局</div>';
+    } else {
+      hl.innerHTML = historyList.map((h, idx) => `
+        <div class="log-item">
+          <div>
+            <div class="log-main">${esc(h.date)} · ${esc(h.stakeName)} (${h.handCount} 鋪)</div>
+            <div class="log-meta">${esc(h.summary)}</div>
+          </div>
+          <button class="btn btn-xs btn-red del-hist" data-idx="${idx}">✕</button>
+        </div>
+      `).join('');
+      hl.querySelectorAll('.del-hist').forEach(b => b.addEventListener('click', () => {
+        historyList.splice(Number(b.dataset.idx), 1);
+        saveHistory();
+        renderSetup();
+      }));
+    }
+  }
+
+  function addPlayerToPool(rawName) {
+    const name = String(rawName || '').trim();
+    if (!name) return null;
+    const existing = state.players.find(p => p.name === name);
+    if (existing) return existing;
+    const p = { id: 'p_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), name };
+    state.players.push(p);
+    ui.mealSharers.add(p.id);
+    if (!frequentNames.includes(name)) { frequentNames.unshift(name); saveFrequent(); }
+    saveState();
+    renderAll();
+    toast(`已加入 ${name}`);
+    return p;
+  }
+
+  function renderAll() {
+    renderHeader();
+    renderTable();
+    renderMeals();
+    renderSettle();
+    renderSetup();
+  }
+
+  // --- Wire Events ---
+  function switchPane(name) {
+    document.querySelectorAll('.dock-btn').forEach(b => b.classList.toggle('active', b.dataset.pane === name));
+    document.querySelectorAll('.pane').forEach(p => p.classList.toggle('active', p.id === `pane-${name}`));
+  }
+  document.querySelectorAll('.dock-btn').forEach(b => b.addEventListener('click', () => switchPane(b.dataset.pane)));
+  document.getElementById('hdrStakePill').addEventListener('click', () => switchPane('setup'));
+
+  // Hand type & false win
+  document.querySelectorAll('#handTypeBar .seg-btn').forEach(b => b.addEventListener('click', () => {
+    ui.handType = b.dataset.type;
+    renderTable();
+  }));
+  document.querySelectorAll('#falsePresetBar .chip').forEach(c => c.addEventListener('click', () => {
+    ui.falseMode = c.dataset.fmode;
+    renderTable();
+  }));
+  document.getElementById('falseCustomAmt').addEventListener('input', updateHandPreview);
+
+  document.getElementById('btnRecordHand').addEventListener('click', () => {
+    const res = computeCurrentHandDeltas();
+    const now = new Date();
+    const time = now.toTimeString().slice(0, 5);
+    state.hands.push({
+      id: Date.now(),
+      time,
+      type: ui.handType,
+      fan: ui.handType === 'false' ? 0 : ui.fan,
+      seats: [...state.seats],
+      deltas: res.deltas,
+      summary: res.summary,
+    });
+    saveState();
+    renderAll();
+    toast('已記錄此鋪！');
+  });
+
+  document.getElementById('btnUndoHand').addEventListener('click', () => {
+    if (!state.hands.length) return;
+    state.hands.pop();
+    saveState();
+    renderAll();
+    toast('已撤銷上一鋪');
+  });
+
+  // Swap modal
+  document.getElementById('btnCloseSwap').addEventListener('click', () => document.getElementById('swapModal').classList.remove('show'));
+  document.getElementById('btnSwapAddNew').addEventListener('click', () => {
+    const inp = document.getElementById('swapNewName');
+    const p = addPlayerToPool(inp.value);
+    if (!p) return;
+    if (state.seats.includes(p.id)) return toast(`${p.name} 已經喺枱面！`);
+    state.seats[ui.swapSeatIdx] = p.id;
+    saveState();
+    document.getElementById('swapModal').classList.remove('show');
+    renderAll();
+    toast(`已換上 ${p.name}`);
+  });
+
+  // Meal events
+  document.querySelectorAll('#mealQuickNames .chip').forEach(c => c.addEventListener('click', () => {
+    document.getElementById('mealName').value = c.dataset.mname;
+  }));
+  document.getElementById('mealAmount').addEventListener('input', () => {
+    if (document.getElementById('chkMealCustomSplit').checked) renderMeals();
+    else updateMealPreview();
+  });
+  document.getElementById('mealPayer').addEventListener('change', updateMealPreview);
+  document.getElementById('chkMealCustomSplit').addEventListener('change', renderMeals);
+  document.getElementById('btnMealAll').addEventListener('click', () => {
+    ui.mealSharers = new Set(state.players.map(p => p.id));
+    renderMeals();
+  });
+  document.getElementById('btnMealTable').addEventListener('click', () => {
+    ui.mealSharers = new Set(state.seats);
+    renderMeals();
+  });
+  document.getElementById('btnMealNone').addEventListener('click', () => {
+    ui.mealSharers.clear();
+    renderMeals();
+  });
+
+  document.getElementById('btnAddMeal').addEventListener('click', () => {
+    const name = document.getElementById('mealName').value.trim() || '食飯/外賣';
+    const amount = Number(document.getElementById('mealAmount').value) || 0;
+    const payerId = document.getElementById('mealPayer').value;
+    const sharerIds = Array.from(ui.mealSharers);
+    if (amount <= 0 || !sharerIds.length) return toast('請輸入金額並揀選分攤朋友');
+
+    const shares = {};
+    if (document.getElementById('chkMealCustomSplit').checked) {
+      document.querySelectorAll('.custom-share-inp').forEach(inp => {
+        shares[inp.dataset.pid] = Math.max(0, Number(inp.value) || 0);
+      });
+    } else {
+      const each = amount / sharerIds.length;
+      sharerIds.forEach(id => { shares[id] = each; });
+    }
+
+    state.meals.push({
+      id: Date.now(),
+      time: new Date().toTimeString().slice(0, 5),
+      name,
+      amount,
+      payerId,
+      shares,
+    });
+    document.getElementById('mealName').value = '';
+    document.getElementById('mealAmount').value = '';
+    document.getElementById('chkMealCustomSplit').checked = false;
+    saveState();
+    renderAll();
+    toast(`已加入：${name}`);
+  });
+
+  // Settle events
+  document.querySelectorAll('#settleModeBar .seg-btn').forEach(b => b.addEventListener('click', () => {
+    ui.settleMode = b.dataset.smode;
+    renderSettle();
+  }));
+  document.getElementById('btnCopyWhatsapp').addEventListener('click', async () => {
+    const text = buildWhatsappText();
+    try {
+      await navigator.clipboard.writeText(text);
+      toast('已複製！可以直接貼入 WhatsApp 群組');
+    } catch {
+      prompt('複製以下文字貼入 WhatsApp：', text);
+    }
+  });
+
+  // Setup events
+  document.getElementById('btnAddPlayer').addEventListener('click', () => {
+    const inp = document.getElementById('newPlayerName');
+    if (addPlayerToPool(inp.value)) inp.value = '';
+  });
+
+  document.querySelectorAll('#stakePresets .chip').forEach(c => c.addEventListener('click', () => {
+    const pr = PRESETS[c.dataset.preset];
+    if (!pr) return;
+    state.stakeName = pr.label;
+    state.fanTable = buildLalaTable(pr.cap);
+    document.querySelectorAll('#stakePresets .chip').forEach(x => x.classList.toggle('active', x === c));
+    saveState();
+    renderAll();
+    toast(`已切換為 ${pr.label}（10番頂 $${pr.cap}）`);
+  }));
+
+  document.getElementById('btnApplyCap').addEventListener('click', () => {
+    const cap = Math.max(16, Number(document.getElementById('customCapInput').value) || 256);
+    state.stakeName = `$${cap}頂`;
+    state.fanTable = buildLalaTable(cap);
+    document.querySelectorAll('#stakePresets .chip').forEach(x => x.classList.remove('active'));
+    saveState();
+    renderAll();
+    toast(`已設定 10 番頂為 $${cap}`);
+  });
+
+  document.getElementById('minFanSelect').addEventListener('change', e => {
+    state.minFan = Number(e.target.value);
+    if (ui.fan < state.minFan) ui.fan = state.minFan;
+    saveState();
+    renderAll();
+  });
+
+  document.getElementById('btnNewSession').addEventListener('click', () => {
+    if (!confirm('將今局存檔入歷史紀錄並開新局？')) return;
+    if (state.hands.length || state.meals.length) {
+      const { total } = computeBalances();
+      const summary = state.players.map(p => `${p.name} ${fmtMoney(total[p.id])}`).join(' / ');
+      historyList.unshift({
+        date: new Date().toLocaleDateString('zh-HK'),
+        stakeName: state.stakeName,
+        handCount: state.hands.length,
+        summary,
+      });
+      saveHistory();
+    }
+    const keepPlayers = state.players.slice(0, 4);
+    state = defaultState();
+    state.players = keepPlayers;
+    state.seats = keepPlayers.map(p => p.id);
+    ui.mealSharers = new Set(state.players.map(p => p.id));
+    saveState();
+    renderAll();
+    toast('已存檔舊局並開啟新局！');
+  });
+
+  document.getElementById('btnResetSession').addEventListener('click', () => {
+    if (!confirm('確定清空今局所有麻雀同食飯紀錄？')) return;
+    state.hands = [];
+    state.meals = [];
+    saveState();
+    renderAll();
+    toast('已清空今局紀錄');
+  });
+
+  renderAll();
+})();
+</script>
+</body>
+</html>
